@@ -10,6 +10,7 @@ from langsmith import traceable
 
 from src.tools.mcp_tools import create_rag_retrieval_tool, web_search_tool, fetch_web_page_tool, calculator_tool, MCPToolClient
 from src.guardrails import InputGuardrails, RetrievalGuardrails, OutputGuardrails, ToolGuardrails, FinalResponseGuardrails
+from src.core.router import QueryRouter
 
 logger = logging.getLogger(__name__)
 
@@ -18,8 +19,10 @@ class AgenticRAGPipeline:
         self.config = config
         self.db_manager = db_manager
         self.indexer = indexer
-        self.llm = ChatGoogleGenerativeAI(model=config.gemini_model, temperature=0)
+        self.fast_llm = ChatGoogleGenerativeAI(model=config.gemini_model, temperature=0)
+        self.advanced_llm = ChatGoogleGenerativeAI(model=config.gemini_advanced_model, temperature=0)
         self.retriever_builder = retriever_builder
+        self.router = QueryRouter(config)
         
         # Instanciation de la liste avant d'initialiser les outils
         self.last_retrieved_sources: List[Dict[str, Any]] = []
@@ -32,7 +35,8 @@ class AgenticRAGPipeline:
         self.final_response_guardrails = FinalResponseGuardrails()
 
         self.tools = self._initialize_tools()
-        self.llm_with_tools = self.llm.bind_tools(self.tools) if self.tools else self.llm
+        self.fast_llm_with_tools = self.fast_llm.bind_tools(self.tools) if self.tools else self.fast_llm
+        self.advanced_llm_with_tools = self.advanced_llm.bind_tools(self.tools) if self.tools else self.advanced_llm
 
     def _initialize_tools(self) -> List[Any]:
         tools = []
@@ -69,6 +73,19 @@ class AgenticRAGPipeline:
             return "\n".join(extracted_text)
         return str(content) if content is not None else ""
 
+    async def initialize_mcp_tools_async(self):
+        """Initialise de façon asynchrone les outils MCP et rafraîchit le binding LLM."""
+        if self.config.enable_tools and self.config.mcp_server_urls:
+            mcp_client = MCPToolClient(server_urls=self.config.mcp_server_urls)
+            mcp_tools = await mcp_client.fetch_mcp_tools()
+            self.tools.extend(mcp_tools)
+            
+            # Mise à jour du binding pour les deux modèles
+            self.fast_llm_with_tools = self.fast_llm.bind_tools(self.tools) if self.tools else self.fast_llm
+            self.advanced_llm_with_tools = self.advanced_llm.bind_tools(self.tools) if self.tools else self.advanced_llm
+            
+            logger.info("%d outils au total (Sync + MCP) enregistrés dans l'agent.", len(self.tools))
+
     @traceable(name="REWRITE_QUERY", tags=["optimization"])
     def rewrite_query(self, user_query: str):
         rewrite_prompt = ChatPromptTemplate.from_messages([
@@ -76,7 +93,7 @@ class AgenticRAGPipeline:
                        "Réécrivez la question utilisateur pour qu'elle soit claire et précise."),
             ("human", "Question originale : {query}")
         ])
-        rewriter_chain = rewrite_prompt | self.llm
+        rewriter_chain = rewrite_prompt | self.fast_llm
         res = rewriter_chain.invoke({"query": user_query})
         return self._parse_llm_output(res.content)
 
@@ -136,6 +153,15 @@ class AgenticRAGPipeline:
 
         query_hits = self.db_manager.track_query_frequency(sanitized_query)
 
+        route_decision = self.router.route(sanitized_query, raw_chat_history)
+
+        if route_decision.route == "advanced":
+            active_llm_with_tools = self.advanced_llm_with_tools
+            active_llm = self.advanced_llm
+        else:
+            active_llm_with_tools = self.fast_llm_with_tools
+            active_llm = self.fast_llm
+
         messages = [
             SystemMessage(content=(
                 "Vous êtes un assistant IA autonome doté d'outils réels :\n"
@@ -163,7 +189,7 @@ class AgenticRAGPipeline:
 
         # Boucle d'agent multi-tours bornée
         for iteration in range(self.config.max_agent_iterations):
-            ai_msg = self.llm_with_tools.invoke(messages)
+            ai_msg = active_llm_with_tools.invoke(messages)
             messages.append(ai_msg)
 
             if not getattr(ai_msg, "tool_calls", None):
@@ -202,7 +228,7 @@ class AgenticRAGPipeline:
             messages.append(HumanMessage(
                 content="Limite d'appels d'outils atteinte. Rédigez maintenant la réponse finale complète à partir des résultats déjà obtenus."
             ))
-            final_response = self.llm.invoke(messages)
+            final_response = active_llm.invoke(messages)
             raw_answer = final_response.content
 
         # Output Guardrails

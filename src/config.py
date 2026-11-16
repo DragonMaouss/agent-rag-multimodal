@@ -10,7 +10,9 @@ class Settings(BaseSettings):
     
     embedding_model: str = "sentence-transformers/all-mpnet-base-v2"
     reranker_model: str = "BAAI/bge-reranker-base"
+    # Gemini models
     gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_advanced_model: str = "gemini-1.5-pro"
     
     min_frequency_threshold: int = 3
     cache_similarity_threshold: float = 0.97
