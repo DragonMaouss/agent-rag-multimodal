@@ -10,9 +10,12 @@ class Settings(BaseSettings):
     
     embedding_model: str = "sentence-transformers/all-mpnet-base-v2"
     reranker_model: str = "BAAI/bge-reranker-base"
-    # Gemini models
-    gemini_model: str = "gemini-3.5-flash-lite"
-    gemini_advanced_model: str = "gemini-1.5-pro"
+    # Local Ollama models
+    ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+    fast_llm_model: str = os.getenv("FAST_LLM_MODEL", "qwen2.5:7b")
+    advanced_llm_model: str = os.getenv("ADVANCED_LLM_MODEL", "qwen2.5:14b")
+    eval_llm_model: str = os.getenv("EVAL_LLM_MODEL", "qwen2.5:14b")
+    ollama_num_ctx: int = int(os.getenv("OLLAMA_NUM_CTX", "8192"))
     
     min_frequency_threshold: int = 3
     cache_similarity_threshold: float = 0.97

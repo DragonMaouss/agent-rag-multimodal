@@ -1,7 +1,7 @@
 import logging
 from typing import List, Dict, Any, Literal
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_ollama import ChatOllama
 from pydantic import BaseModel, Field
 from langsmith import traceable
 
@@ -9,16 +9,20 @@ logger = logging.getLogger(__name__)
 
 class RouteDecision(BaseModel):
     route: Literal["fast", "advanced"] = Field(
-        description="Le type de modèle à utiliser. 'fast' pour les questions simples/factuelles, 'advanced' pour l'analyse complexe, la synthèse, le raisonnement mathématique ou le codage."
+        description="Le type de modèle à utiliser : 'fast' pour les questions factuelles directes, 'advanced' pour les calculs, comparaisons, tableaux financiers, synthèses multi-documents ou questions complexes."
     )
     reasoning: str = Field(description="Explication courte du choix de la route.")
 
 class QueryRouter:
     def __init__(self, config):
         self.config = config
-        # Le routeur utilise toujours le modèle rapide et économique pour prendre la décision
-        self.routing_llm = ChatGoogleGenerativeAI(model=config.gemini_model, temperature=0)
-        
+        self.routing_llm = ChatOllama(
+            model=config.fast_llm_model,
+            base_url=config.ollama_base_url,
+            temperature=0,
+            num_ctx=config.ollama_num_ctx,
+        )
+
         self.router_prompt = ChatPromptTemplate.from_messages([
             ("system", """Vous êtes un routeur intelligent chargé de diriger les requêtes des utilisateurs vers le modèle de langage le plus approprié.
             

@@ -10,6 +10,7 @@ langchain_huggingface
 langchain-qdrant
 langchain-experimental
 langchain-mcp-adapters
+langchain-ollama
 sentence-transformers
 pydantic
 python-dotenv
@@ -27,3 +28,4 @@ beautifulsoup4
 httpx
 pyjwt
 bcrypt
+ragas

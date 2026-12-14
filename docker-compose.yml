@@ -16,7 +16,10 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      - FAST_LLM_MODEL=qwen2.5:7b
+      - ADVANCED_LLM_MODEL=qwen2.5:14b
+      - OLLAMA_NUM_CTX=8192
       - QDRANT_URL=http://qdrant:6333
       - LANGCHAIN_TRACING_V2=${LANGCHAIN_TRACING_V2}
       - LANGCHAIN_ENDPOINT=${LANGCHAIN_ENDPOINT}
@@ -35,7 +38,10 @@ services:
     ports:
       - "8501:8501"
     environment:
-      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      - FAST_LLM_MODEL=qwen2.5:7b
+      - ADVANCED_LLM_MODEL=qwen2.5:14b
+      - OLLAMA_NUM_CTX=8192
       - API_URL=http://api:8000
     volumes:
       - ./data:/app/data
