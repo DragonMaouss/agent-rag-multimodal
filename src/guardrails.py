@@ -171,10 +171,14 @@ class FinalResponseGuardrails:
         detected_pii: List[str],
         cache_hit: bool = False
     ) -> Dict[str, Any]:
+        retrieved_contexts = [s["content"] for s in sources if s.get("content")]
+        clean_sources = [{k: v for k, v in s.items() if k != "content"} for s in sources]
+        
         return {
             "question": question,
             "answer": answer,
-            "sources": sources,
+            "sources": clean_sources,
+            "retrieved_contexts": retrieved_contexts,
             "tool_calls": tool_calls,
             "cache_hit": cache_hit,
             "security_envelope": {
