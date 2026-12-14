@@ -3,10 +3,10 @@ import logging
 from typing import List, Optional
 from langchain_docling import DoclingLoader
 from langchain_docling.loader import ExportType
-from langchain_experimental.text_splitter import SemanticChunker
 from langchain_community.vectorstores.utils import filter_complex_metadata
 from langchain_core.documents import Document
 from langchain_qdrant import QdrantVectorStore
+from langchain_text_splitters import MarkdownHeaderTextSplitter, RecursiveCharacterTextSplitter
 from langsmith import traceable
 
 logger = logging.getLogger(__name__)
@@ -16,9 +16,15 @@ class DocumentIndexer:
         self.config = config
         self.embedding = embedding_function
         self.qdrant_client = qdrant_client
-        self.semantic_splitter = SemanticChunker(
-            embeddings=self.embedding,
-            breakpoint_threshold_type="percentile"
+        self.header_splitter = MarkdownHeaderTextSplitter(
+            headers_to_split_on=[("#", "h1"), ("##", "h2"), ("###", "h3")],
+            strip_headers=False,
+        )
+        # Calibré pour <= 350 tokens (sous la limite de 384 tokens d'all-mpnet-base-v2)
+        self.text_splitter = RecursiveCharacterTextSplitter(
+            chunk_size=1100,
+            chunk_overlap=180,
+            separators=["\n\n", "\n|", "\n", ". ", " ", ""],
         )
         self.vectorstore = QdrantVectorStore(
             client=self.qdrant_client,
@@ -55,7 +61,7 @@ class DocumentIndexer:
             for doc in docs:
                 doc.page_content = f"Document source : {file_name}\n{doc.page_content}"
                 doc.metadata["source"] = file_name
-                doc.metadata["access_roles"] = roles  # Stockage des rôles dans le payload Qdrant
+                doc.metadata["access_roles"] = roles
 
             filtered_docs = filter_complex_metadata(docs)
             self.vectorstore.add_documents(filtered_docs)
