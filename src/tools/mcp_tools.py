@@ -18,7 +18,7 @@ class RAGSearchToolInput:
     query: str
 
 
-def create_rag_retrieval_tool(retriever_builder, prune_context_fn, last_sources_store: list, current_user_roles_fn):
+def create_rag_retrieval_tool(retriever_builder, prune_context_fn, last_sources_store: list, current_user_roles_fn, get_sources_store_fn=None):
     """
     Crée un outil RAG sécurisé avec filtrage RBAC temps réel.
     """
@@ -30,20 +30,25 @@ def create_rag_retrieval_tool(retriever_builder, prune_context_fn, last_sources_
         """
         try:
             user_roles = current_user_roles_fn()
+
+            target_store = get_sources_store_fn() if get_sources_store_fn else last_sources_store
+            if target_store is None:
+                target_store = last_sources_store
+
             logger.info("Recherche RAG exécutée avec les rôles utilisateur : %s", user_roles)
             
             # Instanciation du retriever hybride filtré par rôles
-            retriever = retriever_builder.build(user_roles=user_roles)
-            raw_docs = retriever.invoke(query)
+            raw_docs = retriever_builder.retrieve_and_rerank(query, user_roles=user_roles)
             
             # Élimination des doublons et pruning
             pruned_docs = prune_context_fn(raw_docs, query=query)
             if not pruned_docs:
                 return "Aucun document pertinent accessible pour vos privilèges."
 
-            # Réinitialisation et capture des sources
-            last_sources_store.clear()
-            seen = set()
+            seen = {
+                (s.get("source"), s.get("page"), s.get("image_index"), s.get("content"))
+                for s in target_store
+            }
             formatted_results = []
             
             for doc in pruned_docs:
@@ -51,14 +56,16 @@ def create_rag_retrieval_tool(retriever_builder, prune_context_fn, last_sources_
                 source_file = meta.get("source", "Inconnu")
                 page_num = meta.get("page", 1)
                 img_idx = meta.get("image_index", None)
-                identifier = (source_file, page_num, img_idx)
+                identifier = (source_file, page_num, img_idx, doc.page_content)
                 
                 if identifier not in seen:
                     seen.add(identifier)
-                    last_sources_store.append({
+
+                    target_store.append({
                         "source": source_file,
                         "page": page_num,
-                        "image_index": img_idx
+                        "image_index": img_idx,
+                        "content": doc.page_content,
                     })
                 
                 formatted_results.append(f"Extrait [{source_file} p.{page_num}]:\n{doc.page_content}")
