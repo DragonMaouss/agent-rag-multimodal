@@ -59,6 +59,7 @@ class SourceInfo(BaseModel):
 class QueryRequest(BaseModel):
     query: str
     chat_history : Optional[List[dict]] = None
+    use_cache: bool = True
 
 class ToolCallInfo(BaseModel):
     name: str
@@ -73,6 +74,7 @@ class QueryResponse(BaseModel):
     question: str
     answer: str
     sources: List[SourceInfo]
+    retrieved_contexts: Optional[List[str]] = []
     tool_calls: Optional[List[ToolCallInfo]] = []
     security_envelope: Optional[SecurityEnvelope] = None
 
@@ -132,7 +134,7 @@ async def upload_file(file: UploadFile = File(...), access_roles: Optional[str] 
 def query_rag(request: QueryRequest, current_user: User = Depends(get_current_user)):
     try:
         pipeline: AgenticRAGPipeline = app_state["pipeline"]
-        res = pipeline.run_query(query=request.query, raw_chat_history=request.chat_history, user_roles=current_user.roles)
+        res = pipeline.run_query(query=request.query, raw_chat_history=request.chat_history, user_roles=current_user.roles, use_cache=request.use_cache)
         return res
     except GuardrailSecurityError as e:
         logger.warning("Violation de sécurité détectée : %s", e)
